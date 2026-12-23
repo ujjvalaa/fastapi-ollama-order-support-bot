@@ -1,0 +1,83 @@
+import json
+import sqlite3
+from contextlib import closing
+from typing import Literal
+
+import httpx
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ValidationError
+
+app = FastAPI()
+URL = "http://localhost:11434/api/chat"
+MODEL = "llama3.2"
+DB = "orders.db"
+
+class ChatRequest(BaseModel):
+    message: str
+
+class Ticket(BaseModel):
+    topic: Literal["late_delivery", "broken_item", "billing", "other"]
+    urgent: bool
+
+def get_order_status(order_id):
+    with closing(sqlite3.connect(DB)) as db:
+        row = db.execute("SELECT status FROM orders WHERE id = ?", (order_id,)).fetchone()
+    return row[0] if row else "order not found"
+
+TOOLS = [{"type": "function", "function": {
+    "name": "get_order_status",
+    "description": "Look up the delivery status of an order",
+    "parameters": {"type": "object",
+                   "properties": {"order_id": {"type": "string", "description": "The order number"}},
+                   "required": ["order_id"]},
+}}]
+
+def ask_model(messages, **extra):
+    body = {"model": MODEL, "messages": messages, "stream": False, **extra}
+    response = httpx.post(URL, json=body, timeout=120)
+    response.raise_for_status()
+    return response.json()["message"]
+
+def stream_model(messages):
+    body = {"model": MODEL, "messages": messages, "stream": True}
+    with httpx.stream("POST", URL, json=body, timeout=120) as response:
+        response.raise_for_status()
+        for line in response.iter_lines():
+            yield json.loads(line)["message"]["content"]
+
+def classify(text):
+    answer = ask_model([
+        {"role": "system", "content": "Classify the customer's message. "
+            "late_delivery: order not arrived. broken_item: arrived damaged. "
+            "billing: payment problem. other: anything else, including compliments. "
+            "urgent: true only if they lost money or need help today."},
+        {"role": "user", "content": text},
+    ], format=Ticket.model_json_schema())
+    try:
+        return Ticket.model_validate_json(answer["content"])
+    except ValidationError:
+        return None
+
+@app.post("/chat")
+def chat(request: ChatRequest):
+    messages = [
+        {"role": "system", "content": "You are a polite support agent for an online store. "
+            "Keep replies to two sentences. Never guess."},
+        {"role": "user", "content": request.message},
+    ]
+    answer = ask_model(messages, tools=TOOLS)
+    print("tool calls:", answer.get("tool_calls"))
+
+    for call in answer.get("tool_calls") or []:
+        order_id = str(call["function"]["arguments"].get("order_id", ""))
+        if order_id and order_id in request.message:
+            result = get_order_status(order_id)
+            fact = f"Order {order_id} status: {result}. Tell the customer this. Do not ask for more details."
+        else:
+            fact = "Ask the customer for their order number."
+        print("fact:", fact)
+        messages[0]["content"] += " " + fact
+
+    print("ticket:", classify(request.message))
+    return StreamingResponse(stream_model(messages), media_type="text/plain")
