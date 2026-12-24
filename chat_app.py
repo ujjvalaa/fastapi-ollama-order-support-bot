@@ -9,9 +9,10 @@ if "history" not in st.session_state:       # what's shown on screen
 for role, text in st.session_state.history:
     st.chat_message(role).write(text)
 
-def stream_reply(message):                  # calls your FastAPI app
+def stream_reply(message):
+    history = [{"role": r, "content": t} for r, t in st.session_state.history]
     with httpx.stream("POST", "http://localhost:8000/chat",
-                      json={"message": message}, timeout=120) as r:
+                      json={"message": message, "history": history}, timeout=120) as r:
         r.raise_for_status()
         yield from r.iter_text()
 
