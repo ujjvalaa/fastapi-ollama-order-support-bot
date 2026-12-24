@@ -109,6 +109,26 @@ FastAPI also creates a test page for the API at <http://localhost:8000/docs>.
 | `test_stream.py` | Chat client for the terminal |
 | `requirements.txt` | Python packages the project needs |
 
+## 📚 What I learned building this
+
+I built this project to learn how AI apps work. These are the main ideas, in plain English.
+
+| Topic | What it means | In this project |
+| --- | --- | --- |
+| **System instructions** | Rules you give the model before it reads the customer's message. | The bot is told to be polite, reply in two sentences and never guess. |
+| **Structured JSON output** | Making the model answer in a fixed format that code can read, instead of free text. | `classify()` asks for a `topic` and an `urgent` value. |
+| **Validation** | Checking that data has the right shape before using it. | Pydantic checks the model's JSON against the `Ticket` class. If it doesn't fit, `classify()` returns `None` instead of crashing. |
+| **Tool calling** | The model asks for a function to be run, and your code runs it. | The model asks for `get_order_status`, and Python reads the status from SQLite. |
+| **Streaming** | Sending the answer in pieces as it is written, so the customer isn't left waiting. | `stream_model()` passes each piece on to the chat page. |
+| **Guardrails** | Checks in your code that limit what the model can do, even when it makes a mistake. | An order is only looked up if its number is in the customer's message. |
+
+Two more topics I studied that are not in the code yet:
+
+- **Few-shot examples:** showing the model a few sample questions with the right answers, so it copies the pattern. I tried this, but the final version uses clear written rules instead.
+- **Evaluation (eval):** running a set of test messages with known correct answers and counting how many the bot gets right. This is my next step.
+
+**Validation, guardrail or eval?** Validation asks "is the data in the right shape?" A guardrail asks "is this action allowed?" An eval asks "how often is the bot right?" For example, `{"topic": "billing", "urgent": false}` passes validation even if the customer was really asking about a late delivery. An eval is how you would catch that.
+
 ## 📝 Current limits
 
 - Each message is answered on its own. The bot does not remember earlier messages.
