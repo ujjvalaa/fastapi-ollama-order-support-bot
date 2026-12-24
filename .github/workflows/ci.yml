@@ -1,0 +1,14 @@
+name: CI
+on: pull_request            # run for every pull request
+
+jobs:
+  test:
+    runs-on: ubuntu-latest  # a fresh computer at GitHub
+    steps:
+      - uses: actions/checkout@v4        # get your code
+      - uses: actions/setup-python@v5    # install Python
+        with:
+          python-version: "3.14"
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest
+      
