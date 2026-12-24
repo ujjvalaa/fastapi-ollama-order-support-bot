@@ -63,10 +63,15 @@ def classify(text):
 def chat(request: ChatRequest):
     messages = [
         {"role": "system", "content": "You are a polite support agent for an online store. "
-            "Keep replies to two sentences. Never guess."},
+            "Keep replies to two sentences. Never guess. "
+            "If they ask about an order but give no number, ask for it. "
+            "If they just compliment you, only thank them."
+            "Only help with orders, deliveries, billing and products. "
+"For anything else, say you can only help with store questions. "},
         {"role": "user", "content": request.message},
     ]
-    answer = ask_model(messages, tools=TOOLS)
+    has_number = any(c.isdigit() for c in request.message)
+    answer = ask_model(messages, tools=TOOLS if has_number else [])
     print("tool calls:", answer.get("tool_calls"))
 
     for call in answer.get("tool_calls") or []:
