@@ -53,9 +53,12 @@ def stream_model(messages):
 
 def classify(text):
     answer = ask_model([
-        {"role": "system", "content": "Classify the customer's message. "
-            "late_delivery: order not arrived. broken_item: arrived damaged. "
-            "billing: payment problem. other: anything else, including compliments. "
+                {"role": "system", "content": "Classify the customer's message. "
+            "late_delivery: asking where an order is, or it has not arrived. "
+            "broken_item: the product is damaged, cracked, smashed or not working. "
+            "billing: charges, fees, payments or refunds. "
+            "other: anything else, including compliments, product questions "
+            "and requests unrelated to the store. "
             "urgent: true only if they lost money or need help today."},
         {"role": "user", "content": text},
     ], format=Ticket.model_json_schema())
